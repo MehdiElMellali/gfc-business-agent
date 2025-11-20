@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Body, Query
 from pydantic import BaseModel, Field, validator
 
 from backend.db import get_connection
+import logging
 
 
 # -----------------------------------------------------------------------------
@@ -79,6 +80,10 @@ class SuggestReorderRequest(BaseModel):
 # -----------------------------------------------------------------------------
 app = FastAPI(title="GFC Business Agent API", version="1.0")
 
+# Basic logging setup
+logging.basicConfig(level=logging.INFO, format="[%(asctime)s] %(levelname)s %(message)s")
+logger = logging.getLogger("gfc-agent")
+
 
 # -----------------------------------------------------------------------------
 # Helpers: DB access
@@ -91,6 +96,7 @@ def _dict_from_row(cursor, row) -> Dict[str, Any]:
 def db_fetchall(query: str, params: tuple = ()) -> List[Dict[str, Any]]:
     try:
         conn = get_connection()
+        logger.info("DB connect OK for fetchall")
         cur = conn.cursor()
         cur.execute(query, params)
         rows = cur.fetchall()
@@ -99,6 +105,7 @@ def db_fetchall(query: str, params: tuple = ()) -> List[Dict[str, Any]]:
         conn.close()
         return result
     except Exception as e:
+        logger.error(f"DB fetchall error: {e}")
         # Return empty and attach error for transparency
         return []
 
@@ -106,6 +113,7 @@ def db_fetchall(query: str, params: tuple = ()) -> List[Dict[str, Any]]:
 def db_fetchone(query: str, params: tuple = ()) -> Optional[Dict[str, Any]]:
     try:
         conn = get_connection()
+        logger.info("DB connect OK for fetchone")
         cur = conn.cursor()
         cur.execute(query, params)
         row = cur.fetchone()
@@ -113,13 +121,15 @@ def db_fetchone(query: str, params: tuple = ()) -> Optional[Dict[str, Any]]:
         cur.close()
         conn.close()
         return result
-    except Exception:
+    except Exception as e:
+        logger.error(f"DB fetchone error: {e}")
         return None
 
 
 def db_execute(query: str, params: tuple = ()) -> int:
     try:
         conn = get_connection()
+        logger.info("DB connect OK for execute")
         cur = conn.cursor()
         cur.execute(query, params)
         affected = cur.rowcount
@@ -127,7 +137,8 @@ def db_execute(query: str, params: tuple = ()) -> int:
         cur.close()
         conn.close()
         return affected
-    except Exception:
+    except Exception as e:
+        logger.error(f"DB execute error: {e}")
         return 0
 
 
@@ -151,8 +162,11 @@ def call_ollama(prompt: str, system: str = SYSTEM_SCOPE) -> str:
             r = requests.post(f"{OLLAMA_HOST}/api/generate", json=payload, timeout=60)
         r.raise_for_status()
         data = r.json()
-        return data.get("response", "")
+        resp = data.get("response", "")
+        logger.info(f"LLM({payload['model']}) response: {resp[:300]}...")
+        return resp
     except Exception as e:
+        logger.error(f"LLM error: {e}")
         return f"[Error contacting model: {e}]"
 
 
@@ -242,6 +256,7 @@ def health():
 # -----------------------------------------------------------------------------
 @app.get("/api/stock/low")
 def low_stock(threshold: int = Query(5, ge=0)):
+    logger.info(f"/api/stock/low threshold={threshold}")
     # Try common schema: Inventory joined to Articles
     rows = db_fetchall(
         """
@@ -393,6 +408,7 @@ def check_compatibility(item_a: str = Query(...), item_b: str = Query(...)):
 # -----------------------------------------------------------------------------
 @app.post("/api/agent")
 def agent(req: AgentRequest):
+    logger.info(f"/api/agent prompt: {req.message}")
     text = req.message.strip()
     lower = text.lower()
 
