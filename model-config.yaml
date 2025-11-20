@@ -1,0 +1,21 @@
+name: gfcbot
+description: "Custom business model for articles, inventory, and sales."
+version: 1.0
+
+data_sources:
+  type: sqlserver
+  connection_string: "Server=(LocalDb)\\MSSQLLocalDB;Database=GFCPOS;Trusted_Connection=True;"
+  tables:
+    - AbpTenants
+    - AbpUsers
+    - AppArticles
+    - AppInventoryItem
+    - AppSalesInvoices
+    - AppSalesOrders
+    - AppCompanies
+
+preprocessing:
+  normalize_fields:
+    - AppArticles.SellingPriceExclTax
+    - AppArticles.PurchasePriceExclTax
+  ignore_deleted_rows: true
